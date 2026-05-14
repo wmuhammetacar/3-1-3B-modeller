@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Modern 3+1 Daire – 3D Mimari Görselleştirme</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap');
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{overflow:hidden;background:#1a1a1e;color:#eee;font-family:Inter,sans-serif;-webkit-font-smoothing:antialiased}
+    #c{position:fixed;inset:0}
+    canvas{display:block;outline:none}
+
+    /* Loading */
+    #loader{
+      position:fixed;inset:0;z-index:999;
+      background:#1a1a1e;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;
+      transition:opacity .6s ease;
+    }
+    #loader.done{opacity:0;pointer-events:none}
+    .ld-title{font:800 28px/1 Inter,sans-serif;color:#fff;letter-spacing:.08em;margin-bottom:24px}
+    .ld-sub{font:500 12px/1 'JetBrains Mono',monospace;color:rgba(255,255,255,.35);margin-bottom:32px;letter-spacing:.04em}
+    .ld-bar{width:220px;height:3px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden}
+    .ld-fill{height:100%;width:0%;background:linear-gradient(90deg,#667eea,#764ba2);border-radius:3px;transition:width .3s ease}
+
+    /* Toolbar */
+    .tb{
+      position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:10;
+      display:flex;gap:5px;padding:6px 8px;
+      background:rgba(18,18,22,.88);border:1px solid rgba(255,255,255,.08);border-radius:12px;
+      box-shadow:0 8px 32px rgba(0,0,0,.45);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+      opacity:0;transition:opacity .5s ease;
+    }
+    .tb.show{opacity:1}
+    .tb button{
+      border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.04);color:rgba(255,255,255,.55);
+      padding:8px 16px;border-radius:8px;font:600 11px/1 Inter,sans-serif;letter-spacing:.04em;
+      cursor:pointer;transition:all .2s ease;white-space:nowrap;
+    }
+    .tb button:hover{background:rgba(255,255,255,.1);color:rgba(255,255,255,.9)}
+    .tb button.on{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.18);box-shadow:0 0 12px rgba(255,255,255,.06)}
+
+    /* Side tools (right) */
+    .tools{
+      position:fixed;right:16px;top:50%;transform:translateY(-50%);z-index:10;
+      display:flex;flex-direction:column;gap:6px;
+      opacity:0;transition:opacity .5s ease;
+    }
+    .tools.show{opacity:1}
+    .tools button{
+      width:40px;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.08);
+      background:rgba(18,18,22,.85);backdrop-filter:blur(14px);
+      color:rgba(255,255,255,.5);font-size:16px;cursor:pointer;
+      display:flex;align-items:center;justify-content:center;
+      transition:all .2s ease;
+    }
+    .tools button:hover{background:rgba(255,255,255,.12);color:#fff}
+    .tools button.active{background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.2)}
+    .tools button .tip{
+      position:absolute;right:50px;white-space:nowrap;
+      font:500 10px/1 Inter,sans-serif;color:rgba(255,255,255,.7);
+      background:rgba(18,18,22,.92);padding:5px 10px;border-radius:6px;
+      opacity:0;pointer-events:none;transition:opacity .15s;
+    }
+    .tools button:hover .tip{opacity:1}
+
+    /* Room info panel */
+    .room-info{
+      position:fixed;left:16px;top:50%;transform:translateY(-50%);z-index:10;
+      padding:16px 20px;min-width:200px;max-width:240px;
+      background:rgba(18,18,22,.88);border:1px solid rgba(255,255,255,.08);border-radius:12px;
+      backdrop-filter:blur(18px);
+      opacity:0;transform:translateY(-50%) translateX(-12px);
+      transition:all .35s ease;pointer-events:none;
+    }
+    .room-info.show{opacity:1;transform:translateY(-50%) translateX(0);pointer-events:auto}
+    .room-info h3{font:700 13px/1 Inter,sans-serif;color:#fff;margin-bottom:10px;letter-spacing:.03em}
+    .room-info .ri-row{
+      display:flex;justify-content:space-between;align-items:center;
+      padding:4px 0;border-bottom:1px solid rgba(255,255,255,.04);
+      font:500 10.5px/1.4 'JetBrains Mono',monospace;
+    }
+    .room-info .ri-label{color:rgba(255,255,255,.4)}
+    .room-info .ri-val{color:rgba(255,255,255,.8)}
+    .room-info .ri-desc{
+      margin-top:10px;font:400 11px/1.5 Inter,sans-serif;color:rgba(255,255,255,.35);
+    }
+
+    /* Status bar */
+    .st{
+      position:fixed;left:16px;bottom:16px;z-index:10;
+      padding:10px 14px;
+      background:rgba(18,18,22,.82);border:1px solid rgba(255,255,255,.06);border-radius:10px;
+      backdrop-filter:blur(14px);font:500 10px/1.6 'JetBrains Mono',monospace;color:rgba(255,255,255,.4);
+      pointer-events:none;
+      opacity:0;transition:opacity .5s ease;
+    }
+    .st.show{opacity:1}
+
+    /* Legend */
+    .lg{
+      position:fixed;right:16px;bottom:16px;z-index:10;
+      padding:12px 16px;min-width:180px;
+      background:rgba(18,18,22,.85);border:1px solid rgba(255,255,255,.06);border-radius:10px;
+      backdrop-filter:blur(14px);font:500 10.5px/1.7 'JetBrains Mono',monospace;color:rgba(255,255,255,.5);
+      opacity:0;transition:opacity .5s ease;
+    }
+    .lg.show{opacity:.25}
+    .lg:hover{opacity:1!important}
+    .lg h4{font:700 11px/1 Inter,sans-serif;color:rgba(255,255,255,.7);margin-bottom:8px;letter-spacing:.05em}
+    .li{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+    .sw{width:16px;height:9px;border-radius:2px;border:1px solid rgba(255,255,255,.12);flex-shrink:0}
+
+    /* Compass */
+    .compass{
+      position:fixed;right:72px;top:18px;z-index:10;width:42px;height:42px;
+      opacity:0;transition:opacity .5s ease;
+    }
+    .compass.show{opacity:.6}
+    .compass:hover{opacity:1}
+    .compass svg{width:100%;height:100%}
+
+    /* 3D Print Modal */
+    .print-overlay{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center}
+    .print-overlay.show{display:flex}
+    .print-modal{background:#1a1a1e;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:28px 32px;width:380px;max-width:90vw;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+    .print-modal h2{font:800 18px/1 Inter;color:#fff;margin-bottom:6px;letter-spacing:.04em}
+    .print-modal .sub{font:500 11px/1 'JetBrains Mono',monospace;color:rgba(255,255,255,.3);margin-bottom:20px}
+    .pm-sec{margin-bottom:16px}
+    .pm-label{font:700 10px/1 Inter;letter-spacing:.07em;color:rgba(255,255,255,.35);text-transform:uppercase;margin-bottom:8px}
+    .pm-scales{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:5px}
+    .pm-sc{padding:8px 4px;border:1px solid rgba(255,255,255,.08);border-radius:7px;background:rgba(255,255,255,.03);color:rgba(255,255,255,.5);cursor:pointer;font:600 11px/1.3 Inter;text-align:center;transition:all .2s}
+    .pm-sc:hover{background:rgba(255,255,255,.08);color:#fff}
+    .pm-sc.on{background:rgba(102,126,234,.15);border-color:rgba(102,126,234,.4);color:#8fa4ef}
+    .pm-sc small{display:block;font:500 8px/1.3 'JetBrains Mono',monospace;color:rgba(255,255,255,.25);margin-top:2px}
+    .pm-checks{display:flex;flex-wrap:wrap;gap:6px}
+    .pm-chk{display:flex;align-items:center;gap:5px;padding:5px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.03);cursor:pointer;font:500 10px/1 Inter;color:rgba(255,255,255,.5);transition:all .15s}
+    .pm-chk:hover{background:rgba(255,255,255,.06)}
+    .pm-chk.on{background:rgba(102,126,234,.12);border-color:rgba(102,126,234,.3);color:#8fa4ef}
+    .pm-chk .ck{width:12px;height:12px;border-radius:3px;border:1.5px solid rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:8px}
+    .pm-chk.on .ck{background:#667eea;border-color:#667eea;color:#fff}
+    .pm-chk.on .ck::after{content:'✓'}
+    .pm-fmts{display:flex;gap:6px}
+    .pm-fmt{flex:1;padding:8px;border:1px solid rgba(255,255,255,.08);border-radius:7px;background:rgba(255,255,255,.03);color:rgba(255,255,255,.5);cursor:pointer;font:600 11px/1 Inter;text-align:center;transition:all .2s}
+    .pm-fmt:hover{background:rgba(255,255,255,.08)}
+    .pm-fmt.on{background:rgba(102,126,234,.15);border-color:rgba(102,126,234,.4);color:#8fa4ef}
+    .pm-info{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:16px;padding:10px;background:rgba(255,255,255,.03);border-radius:8px;border:1px solid rgba(255,255,255,.05)}
+    .pm-info .v{font:700 14px/1 'JetBrains Mono';color:#8fa4ef}
+    .pm-info .l{font:500 8px/1 Inter;color:rgba(255,255,255,.3);margin-top:3px}
+    .pm-actions{display:flex;gap:8px;margin-top:20px}
+    .pm-export{flex:1;padding:13px;border:none;border-radius:9px;cursor:pointer;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;font:700 12px/1 Inter;letter-spacing:.04em;transition:all .2s}
+    .pm-export:hover{box-shadow:0 6px 20px rgba(102,126,234,.3);transform:translateY(-1px)}
+    .pm-cancel{padding:13px 20px;border:1px solid rgba(255,255,255,.1);border-radius:9px;background:transparent;color:rgba(255,255,255,.5);cursor:pointer;font:600 12px/1 Inter;transition:all .15s}
+    .pm-cancel:hover{background:rgba(255,255,255,.06);color:#fff}
+    .pm-toast{position:fixed;top:20px;left:50%;transform:translateX(-50%) translateY(-80px);padding:12px 24px;border-radius:10px;background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.3);color:#4ade80;font:600 12px/1 Inter;backdrop-filter:blur(14px);z-index:200;transition:transform .4s cubic-bezier(.34,1.56,.64,1);pointer-events:none}
+    .pm-toast.show{transform:translateX(-50%) translateY(0)}
+
+    @media(max-width:768px){
+      .tb{left:8px;right:8px;transform:none;overflow-x:auto;top:8px}
+      .tb button{padding:7px 11px;font-size:10px}
+      .lg,.st,.compass,.room-info{display:none}
+      .tools{top:auto;bottom:16px;right:8px;transform:none;flex-direction:row}
+      .tools button .tip{display:none}
+      .print-modal{padding:20px}
+    }
+  </style>
+</head>
+<body>
+  <!-- Loader -->
+  <div id="loader">
+    <div class="ld-title">3+1 DAİRE</div>
+    <div class="ld-sub">3D MİMARİ GÖRSELLEŞTİRME</div>
+    <div class="ld-bar"><div class="ld-fill" id="ld-fill"></div></div>
+  </div>
+
+  <div id="c"></div>
+
+  <!-- Toolbar -->
+  <div class="tb" id="tb">
+    <button class="on" onclick="V('over',this)">GENEL</button>
+    <button onclick="V('plan',this)">PLAN</button>
+    <button onclick="V('iso',this)">3D</button>
+    <button onclick="V('salon',this)">SALON</button>
+    <button onclick="V('yatak',this)">EBEVEYN</button>
+    <button onclick="V('mutfak',this)">MUTFAK</button>
+    <button onclick="V('cocuk',this)">ÇOCUK</button>
+    <button onclick="V('banyo',this)">BANYO</button>
+  </div>
+
+  <!-- Side Tools -->
+  <div class="tools" id="tools">
+    <button onclick="toggleNight(this)" title="Gece/Gündüz">
+      <span class="tip">Gece / Gündüz</span>&#9790;
+    </button>
+    <button onclick="toggleCeil(this)" title="Tavan">
+      <span class="tip">Tavan Aç/Kapa</span>&#9633;
+    </button>
+    <button onclick="toggleDims(this)" title="Ölçüler">
+      <span class="tip">Ölçü Çizgileri</span>&#8674;
+    </button>
+    <button onclick="toggleAutoRotate(this)" title="Döndür">
+      <span class="tip">Otomatik Dönüş</span>&#10227;
+    </button>
+    <button onclick="takeScreenshot()" title="Ekran Görüntüsü">
+      <span class="tip">Ekran Görüntüsü</span>&#9744;
+    </button>
+    <button onclick="openPrintModal()" title="3D Baskı" style="background:rgba(102,126,234,.12);border-color:rgba(102,126,234,.25)">
+      <span class="tip">3D Yazıcı Export</span>&#9998;
+    </button>
+  </div>
+
+  <!-- Room Info Panel -->
+  <div class="room-info" id="roomInfo"></div>
+
+  <!-- Compass -->
+  <div class="compass" id="compass">
+    <svg viewBox="0 0 42 42">
+      <circle cx="21" cy="21" r="19" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="1"/>
+      <polygon points="21,4 24,18 21,16 18,18" fill="#e55" opacity=".9"/>
+      <polygon points="21,38 18,24 21,26 24,24" fill="rgba(255,255,255,.3)"/>
+      <text x="21" y="3" text-anchor="middle" fill="rgba(255,255,255,.7)" font-size="5" font-family="Inter" font-weight="700">K</text>
+    </svg>
+  </div>
+
+  <!-- Legend -->
+  <div class="lg" id="legend">
+    <h4>MALZEME</h4>
+    <div class="li"><div class="sw" style="background:#a7d9f5"></div>Cam / Ayna</div>
+    <div class="li"><div class="sw" style="background:#c9a96e"></div>Laminat Parke</div>
+    <div class="li"><div class="sw" style="background:#bfd8e5"></div>Seramik</div>
+    <div class="li"><div class="sw" style="background:#d8c6aa"></div>Balkon Deck</div>
+    <div class="li"><div class="sw" style="background:#f0ece4"></div>Mermer Tezgah</div>
+    <div class="li"><div class="sw" style="background:#faf8f4"></div>Porselen</div>
+  </div>
+
+  <!-- Status -->
+  <div class="st" id="status">209 m² BRÜT · 174 m² NET · 1:100 · 3D MİMARİ PAFTA</div>
+
+  <!-- 3D Print Modal -->
+  <div class="print-overlay" id="printOverlay" onclick="if(event.target===this)closePrintModal()">
+    <div class="print-modal">
+      <h2>🖨️ 3D BASKI EXPORT</h2>
+      <div class="sub">STL / OBJ formatında 3D yazıcı dosyası oluştur</div>
+
+      <div class="pm-sec">
+        <div class="pm-label">Ölçek</div>
+        <div class="pm-scales" id="pmScales">
+          <div class="pm-sc" data-s="50" onclick="pmScale(50,this)">1:50<small>35.8cm</small></div>
+          <div class="pm-sc on" data-s="100" onclick="pmScale(100,this)">1:100<small>17.9cm</small></div>
+          <div class="pm-sc" data-s="150" onclick="pmScale(150,this)">1:150<small>11.9cm</small></div>
+          <div class="pm-sc" data-s="200" onclick="pmScale(200,this)">1:200<small>9.0cm</small></div>
+        </div>
+      </div>
+
+      <div class="pm-sec">
+        <div class="pm-label">Dahil Et</div>
+        <div class="pm-checks" id="pmChecks">
+          <div class="pm-chk on" data-g="floor"><span class="ck"></span>Döşeme</div>
+          <div class="pm-chk on" data-g="walls"><span class="ck"></span>Duvarlar</div>
+          <div class="pm-chk on" data-g="extWall"><span class="ck"></span>Dış Duvar</div>
+          <div class="pm-chk on" data-g="glass"><span class="ck"></span>Cam/Pencere</div>
+          <div class="pm-chk on" data-g="doors"><span class="ck"></span>Kapılar</div>
+          <div class="pm-chk on" data-g="furn"><span class="ck"></span>Mobilya</div>
+          <div class="pm-chk on" data-g="fix"><span class="ck"></span>Vitrifiye</div>
+          <div class="pm-chk" data-g="ceil"><span class="ck"></span>Tavan</div>
+          <div class="pm-chk" data-g="dims"><span class="ck"></span>Ölçüler</div>
+        </div>
+      </div>
+
+      <div class="pm-sec">
+        <div class="pm-label">Format</div>
+        <div class="pm-fmts" id="pmFmts">
+          <div class="pm-fmt on" data-f="stl-bin" onclick="pmFmt('stl-bin',this)">STL Binary</div>
+          <div class="pm-fmt" data-f="stl-ascii" onclick="pmFmt('stl-ascii',this)">STL ASCII</div>
+          <div class="pm-fmt" data-f="obj" onclick="pmFmt('obj',this)">OBJ</div>
+        </div>
+      </div>
+
+      <div class="pm-info" id="pmInfo">
+        <div><div class="v" id="piW">17.9</div><div class="l">Genişlik (cm)</div></div>
+        <div><div class="v" id="piD">11.3</div><div class="l">Derinlik (cm)</div></div>
+        <div><div class="v" id="piH">2.8</div><div class="l">Yükseklik (cm)</div></div>
+      </div>
+
+      <div class="pm-actions">
+        <button class="pm-cancel" onclick="closePrintModal()">İptal</button>
+        <button class="pm-export" id="pmExportBtn" onclick="exportSTL()">⬇ İNDİR</button>
+      </div>
+    </div>
+  </div>
+  <div class="pm-toast" id="pmToast">✓ 3D baskı dosyası indirildi!</div>
+
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/STLExporter.js"></script>
+  <script src="app.js?v=37"></script>
+  <script>
+  function V(n,b){
+    document.querySelectorAll('.tb button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    if(window.setView) window.setView(n);
+  }
+  </script>
+</body>
+</html>
